@@ -287,18 +287,22 @@ export function App() {
               EN
             </button>
           </div>
-          <button type="button" className="btn btn-sm" onClick={handleCopyMarkdown}>
-            {isEs ? 'Copiar MD' : 'Copy MD'}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={handleExportMarkdown}>
-            {isEs ? 'Exportar MD' : 'Export MD'}
-          </button>
-          <button type="button" className="btn btn-sm" onClick={handleExportJson}>
-            JSON
-          </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={handleResetDemo}>
-            {isEs ? 'Reiniciar' : 'Reset'}
-          </button>
+          {mode === 'demo' && (
+            <>
+              <button type="button" className="btn btn-sm" onClick={handleCopyMarkdown}>
+                {isEs ? 'Copiar MD' : 'Copy MD'}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={handleExportMarkdown}>
+                {isEs ? 'Exportar MD' : 'Export MD'}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={handleExportJson}>
+                JSON
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={handleResetDemo}>
+                {isEs ? 'Reiniciar' : 'Reset'}
+              </button>
+            </>
+          )}
         </div>
       </header>
 

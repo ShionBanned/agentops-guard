@@ -78,11 +78,18 @@ async function fireWebhookIfEnabled(
     if (secret) {
       headers['X-AgentOps-Signature'] = `sha256=${await signHmacSha256(secret, body)}`;
     }
-    await fetch(valid.url, { method: 'POST', headers, body });
+    await fetch(valid.url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(4000),
+      headers,
+      body,
+    });
   } catch {
     // Outbound webhook errors must never block policy decisions
   }
 }
+
+const MAX_GATE_BODY_BYTES = 64 * 1024;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -198,12 +205,102 @@ export default {
       }
     }
 
+    // POST /api/webhook/test (operator only)
+    if (pathname === '/api/webhook/test' && request.method === 'POST') {
+      const auth = verifyRoleAuth(request, tokens, ['operator']);
+      if (!auth.ok) return jsonResponse({ error: auth.error }, 401);
+
+      const body = (await request.json().catch(() => ({}))) as { url?: string };
+      let targetUrl = String(body.url ?? '').trim();
+      if (!targetUrl) {
+        const wh = await db
+          .prepare('SELECT url FROM webhooks WHERE id = ?1')
+          .bind('default')
+          .first<{ url: string }>();
+        targetUrl = wh?.url?.trim() ?? '';
+      }
+      const check = validateOutboundWebhookUrl(targetUrl);
+      if (!check.ok || !check.url) return jsonResponse({ error: check.error ?? 'missing_url' }, 400);
+
+      const payload = JSON.stringify({
+        event: 'webhook_test',
+        timestamp: nowIso(),
+        message: 'AgentOps Guard signed webhook connectivity check.',
+      });
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-AgentOps-Event': 'webhook_test',
+      };
+      if (env.WEBHOOK_SIGNING_SECRET) {
+        headers['X-AgentOps-Signature'] = `sha256=${await signHmacSha256(env.WEBHOOK_SIGNING_SECRET, payload)}`;
+      }
+      const t0 = Date.now();
+      try {
+        const upstream = await fetch(check.url, {
+          method: 'POST',
+          signal: AbortSignal.timeout(4000),
+          headers,
+          body: payload,
+        });
+        return jsonResponse({
+          ok: upstream.ok,
+          status: upstream.status,
+          latencyMs: Date.now() - t0,
+        });
+      } catch (err) {
+        return jsonResponse(
+          { ok: false, error: err instanceof Error ? err.message : 'webhook_timeout', latencyMs: Date.now() - t0 },
+          502
+        );
+      }
+    }
+
+    // GET /api/runs (operator only — aggregated D1 runs)
+    if (pathname === '/api/runs' && request.method === 'GET') {
+      const auth = verifyRoleAuth(request, tokens, ['operator']);
+      if (!auth.ok) return jsonResponse({ error: auth.error }, 401);
+
+      const rows = await db
+        .prepare(
+          `SELECT r.*,
+                  COALESCE(SUM(CASE WHEN s.status = 'completed' THEN s.cost_usd ELSE 0 END), 0) AS spent_usd,
+                  COUNT(s.id) AS steps_count
+           FROM runs r
+           LEFT JOIN steps s ON s.run_id = r.id
+           GROUP BY r.id
+           ORDER BY r.updated_at DESC
+           LIMIT 30`
+        )
+        .all();
+      return jsonResponse({ runs: rows.results });
+    }
+
+    // GET /api/audit (operator only — immutable D1 audit log)
+    if (pathname === '/api/audit' && request.method === 'GET') {
+      const auth = verifyRoleAuth(request, tokens, ['operator']);
+      if (!auth.ok) return jsonResponse({ error: auth.error }, 401);
+
+      const rows = await db
+        .prepare('SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 60')
+        .all();
+      return jsonResponse({ audit: rows.results });
+    }
+
     // POST /v1/gate/request (agent token ONLY — agents can never self-approve)
     if (pathname === '/v1/gate/request' && request.method === 'POST') {
       const auth = verifyRoleAuth(request, tokens, ['agent']);
       if (!auth.ok) return jsonResponse({ error: auth.error }, 401);
 
-      const body = (await request.json().catch(() => ({}))) as GateRequestBody;
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).length > MAX_GATE_BODY_BYTES) {
+        return jsonResponse({ error: 'payload_too_large' }, 413);
+      }
+      let body: GateRequestBody;
+      try {
+        body = JSON.parse(rawBody) as GateRequestBody;
+      } catch {
+        return jsonResponse({ error: 'invalid_json' }, 400);
+      }
       const agent = String(body.agent ?? '').trim();
       const tool = String(body.tool ?? '').trim();
       if (!agent || !tool) {
