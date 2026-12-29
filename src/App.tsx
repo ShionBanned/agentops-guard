@@ -186,6 +186,16 @@ export function App() {
     showToast(isEs ? 'Reporte Markdown descargado.' : 'Markdown report downloaded.');
   }
 
+  async function handleCopyMarkdown() {
+    const md = generateAuditMarkdown(activeRun, locale);
+    try {
+      await navigator.clipboard.writeText(md);
+      showToast(isEs ? 'Reporte copiado al portapapeles.' : 'Report copied to clipboard.');
+    } catch {
+      showToast(isEs ? 'No se pudo copiar automáticamente.' : 'Could not copy automatically.');
+    }
+  }
+
   function handleExportJson() {
     downloadFile(
       `${activeRun.slug}-trace.json`,
@@ -260,6 +270,9 @@ export function App() {
               EN
             </button>
           </div>
+          <button type="button" className="btn btn-sm" onClick={handleCopyMarkdown}>
+            {isEs ? 'Copiar MD' : 'Copy MD'}
+          </button>
           <button type="button" className="btn btn-sm" onClick={handleExportMarkdown}>
             {isEs ? 'Exportar MD' : 'Export MD'}
           </button>
@@ -391,6 +404,7 @@ export function App() {
 
         {/* Main Column */}
         <main className="main-col">
+          <div key={activeRun.id} className="run-stage">
           {/* Active Run Summary */}
           <section className="panel">
             <div className="run-hero">
@@ -592,6 +606,8 @@ export function App() {
                     <article
                       key={step.id}
                       className={`step-card ${
+                        step.status === 'completed' ? 'is-completed' : ''
+                      } ${
                         step.status === 'awaiting_approval' ? 'is-awaiting' : ''
                       } ${step.status === 'budget_blocked' ? 'is-blocked' : ''} ${
                         step.status === 'rolled_back' ? 'is-rolled' : ''
@@ -621,14 +637,14 @@ export function App() {
                         <div className="step-output">{step.outputPreview[locale]}</div>
                       )}
 
-                      {isExpanded && (
-                        <>
+                      <div className={`payload-collapse ${isExpanded ? 'open' : ''}`} aria-hidden={!isExpanded}>
+                        <div className="payload-collapse-inner">
                           <pre className="code-box">{step.payloadPreview}</pre>
                           {step.diffPreview && (
                             <pre className="code-box diff">{step.diffPreview}</pre>
                           )}
-                        </>
-                      )}
+                        </div>
+                      </div>
 
                       <div className="step-footer">
                         <span>
@@ -639,6 +655,7 @@ export function App() {
                           <button
                             type="button"
                             className="btn btn-sm btn-ghost"
+                            aria-expanded={isExpanded}
                             onClick={() =>
                               setExpandedStepId((cur) => (cur === step.id ? null : step.id))
                             }
@@ -699,6 +716,7 @@ export function App() {
                 </div>
               )}
             </section>
+          </div>
           </div>
         </main>
       </div>
