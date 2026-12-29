@@ -1,8 +1,19 @@
 {
   "name": "agentops-guard",
+  "main": "worker/src/index.ts",
   "compatibility_date": "2025-01-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/v1/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "agentops-guard-db",
+      "database_id": "52d57e37-d804-4451-b98c-358b99ddf347",
+      "migrations_dir": "worker/migrations"
+    }
+  ]
 }
