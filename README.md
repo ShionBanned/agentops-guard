@@ -1,41 +1,42 @@
 # AgentOps Guard
 
-Human-in-the-loop (HITL) multi-agent supervisor for production AI workflows. Inspect step-by-step tool calls, pause automatically before high-risk or external write actions, enforce USD budget caps, roll back to verified checkpoints, and export audit reports.
+[![CI](https://github.com/ShionBanned/agentops-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/ShionBanned/agentops-guard/actions/workflows/ci.yml)
 
-**Live Demo:** `https://agentops-guard.santyyt346.workers.dev` *(zero API keys required — runs locally in Demo Mode)*
+Human-in-the-loop (HITL) multi-agent supervisor for production AI workflows — backed by **Cloudflare Workers + D1**, separated Bearer auth, USD budget circuit-breakers, HMAC-SHA256 signed webhooks, and a 1-click Demo Mode.
+
+**Live Demo & Console:** https://agentops-guard.santyyt346.workers.dev
 
 ---
 
-## Features
+## Architecture & Guarantees
 
-- **Deterministic State Machine (`src/engine.ts`):** Pure TypeScript transitions across `queued → running → paused_hitl / budget_halted → completed / rejected / rolled_back`.
-- **Policy Engine:** Configurable approval gates for high-risk actions, medium-risk actions, external writes, and per-step USD cost thresholds.
-- **Human-in-the-Loop Approvals:** Approve or reject paused steps with an optional operator note signed into the audit log, inspecting JSON payloads and diffs before execution.
-- **Circuit-Breaker Budget Guard:** Halts runs when projected cumulative spend exceeds the run's cap; raise the cap live to unlock execution.
-- **Checkpoint Rollback & Replay:** Roll back to any completed checkpoint step, revert subsequent steps cleanly, and replay from that checkpoint.
-- **Audit Export:** Download structured Markdown audit reports (`ES`/`EN`) or raw JSON traces.
-- **Bilingual UI (`ES`/`EN`):** Dark-mode Liquid Glass interface built with React 18, TypeScript, Vite, and GPU-composited micro-interactions (`prefers-reduced-motion` and pointer-gated hover states).
+- **Separated Role Auth (`worker/src/security.ts`):** `AGENT_TOKEN` can request approval (`POST /v1/gate/request`) and poll status (`GET /v1/gate/:id`), but **never** approve its own actions (`401` enforced). `OPERATOR_TOKEN` governs approvals, policy updates, and outbound webhooks.
+- **Persistent State & Audit (`worker/migrations/0001_init.sql`):** Runs, steps, pending gates, policies, and immutable audit entries stored in Cloudflare D1 (`agentops-guard-db`).
+- **Hardening:** `64 KB` request body limit (`413`), constant-time token compare, HTTPS-only SSRF-blocked outbound webhooks with `HMAC-SHA256` signatures, `4s` fetch timeout, and live `POST /api/webhook/test`.
+- **Dual Mode UI (`Demo` / `Live D1`):** Explore 4 prebuilt multi-agent scenarios with zero setup, or switch to `Live D1` to manage real runs, remote policies (`perStepCostGateUsd` slider), `Auto-poll (5s)`, cURL generator, and Markdown/JSON audit export.
 
-## Prebuilt Demo Scenarios
+## API Endpoints
 
-1. **Repo Security Audit & PR** — pauses HITL before `github.open_pr`.
-2. **Refund & Ticket Triage** — pauses HITL before `stripe.create_refund ($248.00)`.
-3. **Safe DB Migration (D1)** — dry-runs SQL and pauses HITL before `d1.apply_migration_remote`.
-4. **Batch Enrichment (Budget Guard)** — demonstrates automatic circuit-breaking at the `$0.20` cap.
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | Worker, D1 binding, and auth config status |
+| `POST` | `/v1/gate/request` | `AGENT_TOKEN` | Evaluate policy & budget cap (`200`, `202`, or `402`) |
+| `GET` | `/v1/gate/:id` | Agent / Operator | Poll gate decision & operator note |
+| `GET` | `/api/runs` | `OPERATOR_TOKEN` | Aggregated persisted runs with spend & step counts |
+| `GET` | `/api/gates` | `OPERATOR_TOKEN` | List recent & pending HITL gate requests |
+| `POST` | `/api/gates/:id/approve\|reject` | `OPERATOR_TOKEN` | Record human decision & trigger signed webhook |
+| `GET` | `/api/audit` | `OPERATOR_TOKEN` | Latest 60 immutable audit log entries |
+| `GET/PATCH` | `/api/policy` | `OPERATOR_TOKEN` | Read/update global approval gates & cost threshold |
+| `GET/PATCH` | `/api/webhook` | `OPERATOR_TOKEN` | Configure HTTPS SSRF-safe outbound webhook |
+| `POST` | `/api/webhook/test` | `OPERATOR_TOKEN` | Send signed `webhook_test` event and inspect status |
 
 ## Local Development
 
 ```bash
 npm install
-npm run dev
-npm test
+npm test      # 11 unit & security tests
 npm run build
-```
-
-## Deploy
-
-```bash
 npm run deploy
 ```
 
-Built with React, TypeScript, Vite, Vitest, and Cloudflare Workers Static Assets.
+See [scripts/agentops-gate-example.mjs](scripts/agentops-gate-example.mjs) for a minimal Node SDK integration.
