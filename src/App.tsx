@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LiveConsole } from './components/LiveConsole';
 import { createDemoRuns, DEFAULT_POLICY } from './demoData';
 import {
   advanceRun,
@@ -60,6 +61,7 @@ function downloadFile(filename: string, content: string, mime: string) {
 
 export function App() {
   const [locale, setLocale] = useState<Locale>('es');
+  const [mode, setMode] = useState<'demo' | 'live'>('demo');
   const [store, setStore] = useState<GuardStore>(loadInitialStore);
   const [operatorNote, setOperatorNote] = useState('');
   const [budgetDraft, setBudgetDraft] = useState('');
@@ -253,7 +255,22 @@ export function App() {
         </div>
 
         <div className="topbar-actions">
-          <span className="demo-pill">{isEs ? 'MODO DEMO · LOCAL' : 'DEMO MODE · LOCAL'}</span>
+          <div className="segmented" role="group" aria-label="Workspace mode">
+            <button
+              type="button"
+              className={mode === 'demo' ? 'active' : ''}
+              onClick={() => setMode('demo')}
+            >
+              Demo
+            </button>
+            <button
+              type="button"
+              className={mode === 'live' ? 'active' : ''}
+              onClick={() => setMode('live')}
+            >
+              Live D1
+            </button>
+          </div>
           <div className="segmented" role="group" aria-label="Language">
             <button
               type="button"
@@ -285,6 +302,9 @@ export function App() {
         </div>
       </header>
 
+      {mode === 'live' ? (
+        <LiveConsole locale={locale} />
+      ) : (
       <div className="workspace">
         {/* Sidebar */}
         <aside className="sidebar">
@@ -720,6 +740,7 @@ export function App() {
           </div>
         </main>
       </div>
+      )}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

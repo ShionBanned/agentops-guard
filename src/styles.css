@@ -1107,6 +1107,50 @@ button:focus-visible {
   margin: 0;
 }
 
+/* Live D1 Console */
+.live-auth-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.live-input {
+  flex: 1 1 240px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(5, 5, 7, 0.65);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  transition: border-color 160ms var(--ease-out);
+}
+
+.live-input:focus {
+  border-color: var(--border-strong);
+}
+
+.live-msg {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+
+.live-msg.error {
+  color: var(--rose-soft);
+}
+
+.live-msg.ok {
+  color: var(--emerald-soft);
+}
+
+.status-approved,
+.status-auto_approved {
+  color: var(--emerald-soft);
+  background: var(--emerald-bg);
+  border-color: var(--emerald-border);
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .workspace {
